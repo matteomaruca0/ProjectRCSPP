@@ -23,6 +23,9 @@ class TabuSearchAlgo : public Algorithm {
 
     protected:
     private:
-        std::vector<int> getStartSolution(); 
+        Solution getStartSolution(unsigned seed); 
+        std::vector<int> getLengthsTabuList();
+        long long computeCost(const std::vector<int>& tour);
+        std::vector<int> computeLoad(const std::vector<int>& tour);
         Solution currentSolution;
 };
