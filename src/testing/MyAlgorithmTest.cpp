@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 
 //Contiene l'implementazione
 #include "MyAlgorithmTest.h"
@@ -21,6 +22,34 @@ void TabuSearchAlgo::solve() {
         }
     }
     
+}
+
+Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
+    using Clock = std::chrono::steady_clock;
+
+    Solution bestAllSolution = startSolution;
+    Solution bestSolution = startSolution;
+    this->tabuList.clear();
+    this->tenure = tenure;
+
+    //Limite massimo di non miglioramenti
+    const int maxNoImprove = 5*tenure;
+    int cont = 0;
+
+    //Tempo massimo dell'intero processo
+    const double timeLimit = 2.0;      // secondi
+    auto startTime = Clock::now();
+
+    while (cont < maxNoImprove 
+        && std::chrono::duration<double>(Clock::now() - startTime).count() < timeLimit) {
+        Move bestAdd = addNodeMove(bestSolution, bestAllSolution.cost);
+        Move bestRemove = removeNodeMove(bestSolution, bestAllSolution.cost);
+        Move bestReplace = replaceNodeMove(bestSolution, bestAllSolution.cost);
+        
+    }
+    
+
+    return bestSolution;
 }
 
 //Genero una serie di valori interi per determinare quale valore calcolato è migliore per la lunghezza della tabulist
@@ -109,14 +138,14 @@ Solution TabuSearchAlgo::getStartSolution(unsigned seed) {
 // rispettando vincolo di capacità poi prendo la soluzione migliore e la ritorno costruendo il vicino
 // quindi per ogni nodo rimanente seleziono in quale posizione lo metto ed è ammissibile
 // lo faccio per il prossimo nodo e poi vedo quale è migliore e lo tengo, ritorno il migliore
-Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution){
+Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution, long long bestCost){
     Move bestAdd;
 
-    bestAdd.type    = 0;
-    bestAdd.pos     = -1;
-    bestAdd.node    = -1;
+    bestAdd.type = 0;
+    bestAdd.pos = -1;
+    bestAdd.node = -1;
     bestAdd.nodeOut = -1;
-    bestAdd.delta   = std::numeric_limits<long long>::max();
+    bestAdd.delta = std::numeric_limits<long long>::max();
 
     std::vector<int> nodes = currentSolution.nodes;
     Resource* cap = problem->getRes(0);
@@ -135,8 +164,10 @@ Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution){
                 std::vector<int> load = computeLoad(nodes);
                 if (cap->isFeasible(load[0])) {
                     long long d = computeCost(nodes) - currentSolution.cost;       //    delta = costo nuovo - costo vecchio
-                    if (d < bestAdd.delta)                                // 3. salvo se è la migliore finora
-                        bestAdd = {0, j, i, -1, d};
+                    Move cand = {0, j, i, -1, d};
+                    bool aspiration = (currentSolution.cost + d) < bestCost;
+                    if ((!isTabuMove(cand) || aspiration) && d < bestAdd.delta)                                // 3. salvo se è la migliore finora
+                        bestAdd = cand;
                 }
                 
                 nodes.erase(nodes.begin() + j);
@@ -149,15 +180,74 @@ Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution){
     return bestAdd;
 }
 
-Move TabuSearchAlgo::removeNodeMove(const Solution& currentSolution){
+Move TabuSearchAlgo::removeNodeMove(const Solution& currentSolution, long long bestCost){
     Move bestRemove;
 
+    bestRemove.type = 1;
+    bestRemove.pos = -1;
+    bestRemove.node = -1;
+    bestRemove.nodeOut = -1;
+    bestRemove.delta = std::numeric_limits<long long>::max();
+
+    std::vector<int> nodes = currentSolution.nodes;
+
+    for (int i = 1; i < (int)nodes.size() - 1; i++) {
+        
+        int removed = nodes[i];
+        nodes.erase(nodes.begin() + i);
+
+        long long d = computeCost(nodes) - currentSolution.cost;       //    delta = costo nuovo - costo vecchio
+        Move cand = {1, i, -1, removed, d};     //    delta = costo nuovo - costo vecchio
+        bool aspiration = (currentSolution.cost + d) < bestCost;
+        if ((!isTabuMove(cand) || aspiration) && d < bestRemove.delta)                                // 3. salvo se è la migliore finora
+            bestRemove = cand;
+
+        nodes.insert(nodes.begin() + i, removed);
+        
+    }
     return bestRemove;
 }
 
-Move TabuSearchAlgo::replaceNodeMove(const Solution& currentSolution){
+Move TabuSearchAlgo::replaceNodeMove(const Solution& currentSolution, long long bestCost){
     Move bestReplace;
 
+    bestReplace.type = 2;
+    bestReplace.pos = -1;
+    bestReplace.node = -1;
+    bestReplace.nodeOut = -1;
+    bestReplace.delta = std::numeric_limits<long long>::max();
+
+    std::vector<int> nodes = currentSolution.nodes;
+    Resource* cap = problem->getRes(0);
+    int origin = problem->getOrigin();
+    int dest   = problem->getDestination();
+
+    for (int i = 0; i < problem->getNumNodes(); i++) {
+        if (i == origin || i == dest)
+            continue;
+        
+        if (std::find(nodes.begin(), nodes.end(), i) == nodes.end()) {
+
+            for ( int j = 1; j < currentSolution.nodes.size()-1; j++) {
+                int removed = nodes[j];
+                nodes[j] = i;
+
+                std::vector<int> load = computeLoad(nodes);
+                if (cap->isFeasible(load[0])) {
+                    long long d = computeCost(nodes) - currentSolution.cost;  
+                    Move cand = {0, j, i, -1, d};     //    delta = costo nuovo - costo vecchio
+                    bool aspiration = (currentSolution.cost + d) < bestCost;
+                    if ((!isTabuMove(cand) || aspiration) && d < bestReplace.delta)                                // 3. salvo se è la migliore finora
+                        bestReplace = cand;
+                }
+                
+                nodes[j] = removed;
+            }
+            
+        }
+        
+    }
+    
     return bestReplace;
 }
 
@@ -187,4 +277,8 @@ std::vector<int> TabuSearchAlgo::computeLoad(const std::vector<int>& nodes) {
         load[r] = value;
     }
     return load;
+}
+
+bool isTabuMove(const Move& m) {
+
 }

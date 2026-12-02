@@ -31,19 +31,23 @@ class TabuSearchAlgo : public Algorithm {
         void solve() override;
 
         //Moves
-        Move addNodeMove(const Solution& currentSolution);
-        Move removeNodeMove(const Solution& currentSolution);
-        Move replaceNodeMove(const Solution& currentSolution);
+        Move addNodeMove(const Solution& currentSolution, long long bestCost);
+        Move removeNodeMove(const Solution& currentSolution, long long bestCost);
+        Move replaceNodeMove(const Solution& currentSolution, long long bestCost);
 
         //Reset
         void resetAlgorithm(int reset_level) override;
 
     protected:
     private:
+        Solution run(const Solution& startSolution, int tenure);
         Solution getStartSolution(unsigned seed); 
+        Solution findBestMove(Move add, Move remove, Move replace);
+        bool isTabuMove(const Move& m);
         std::vector<int> getLengthsTabuList();
         long long computeCost(const std::vector<int>& tour);
         std::vector<int> computeLoad(const std::vector<int>& tour);
+
         Solution currentSolution;
         std::deque<TabuMove> tabuList;
         unsigned int tenure;
