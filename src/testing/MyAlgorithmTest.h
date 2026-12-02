@@ -9,6 +9,18 @@ struct Solution {
     long long cost;              // costo totale corrente (archi + nodi), interi scalati
     std::vector<int> load;       // consumo corrente di ogni risorsa
 };
+struct Move { 
+    int type;  // 0 -> add, 1 -> remove 2 -> replace
+    int pos; 
+    int node; 
+    int nodeOut; 
+    long long delta; 
+};
+
+struct TabuMove {
+    int addBanned;      // nodo che non posso aggiungere, -1 se nessuno
+    int removeBanned;   // nodo che non posso rimuovere, -1 se nessuno
+};
 
 class TabuSearchAlgo : public Algorithm {
     public:
@@ -17,6 +29,11 @@ class TabuSearchAlgo : public Algorithm {
 
         //Solve
         void solve() override;
+
+        //Moves
+        Move addNodeMove(const Solution& currentSolution);
+        Move removeNodeMove(const Solution& currentSolution);
+        Move replaceNodeMove(const Solution& currentSolution);
 
         //Reset
         void resetAlgorithm(int reset_level) override;
@@ -28,4 +45,6 @@ class TabuSearchAlgo : public Algorithm {
         long long computeCost(const std::vector<int>& tour);
         std::vector<int> computeLoad(const std::vector<int>& tour);
         Solution currentSolution;
+        std::deque<TabuMove> tabuList;
+        unsigned int tenure;
 };
