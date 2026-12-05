@@ -28,6 +28,9 @@ void TabuSearchAlgo::solve() {
     for (unsigned int seed = 0; seed < 10; seed++)
     {
         Solution solutionStart = getStartSolution(seed);
+        if (solutionStart.nodes.empty())
+            continue;// seed scartato: nessuna soluzione iniziale ammissibile
+
         //Ripeto il test per una serie di lunghezze diverse della tabu list
         for (int tenure : lengths) {
             auto t0 = std::chrono::steady_clock::now();
@@ -58,7 +61,7 @@ Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
     this->tabuList.clear();
     this->tenure = tenure;
 
-    const int maxNoImprove = 5 * tenure;
+    const int maxNoImprove = 50;
     int cont = 0;
 
     const double timeLimit = 2.0;
@@ -134,6 +137,9 @@ Solution TabuSearchAlgo::getStartSolution(unsigned seed) {
     solution.inPath.assign(numNodes, 0);
     solutionStart.push_back(startNode);
     solution.inPath[startNode] = 1;
+
+    int tries = 0;
+    const int maxTries = 10 * numNodes;
     
     //Genero un nodo controllo che non è già compreso nel vettore e poi ripeto finche la capacità non sfora
     //quando sfora esco
@@ -147,7 +153,7 @@ Solution TabuSearchAlgo::getStartSolution(unsigned seed) {
         int newLoad = capacity->extend(load, last, generatedNode);
 
         //Cerca il nodo generato se non lo trova ritorna la fine del vettore e verifico la capacità
-        if (!solution.inPath[generatedNode]) {
+        if (!solution.inPath[generatedNode] && problem->areNeighbors(last, generatedNode, true)) {
             if (capacity->isFeasible(newLoad, generatedNode)) {
                 load = newLoad;
                 last = generatedNode;
@@ -159,9 +165,29 @@ Solution TabuSearchAlgo::getStartSolution(unsigned seed) {
             }
         }
 
-    } while (!finish && (int)solutionStart.size() < numNodes - 1);
+    } while (!finish && (int)solutionStart.size() < numNodes - 1 && ++tries < maxTries);
+
+
+    //Tolgo nodi dalla coda finché l'ultimo è collegato alla destinazione
+    //e il percorso completo rispetta la capacità
+    while (solutionStart.size() > 1) {
+        int tail = solutionStart.back();
+        solutionStart.push_back(destNode);
+        bool ok = problem->areNeighbors(tail, destNode, true)
+               && capacity->isFeasible(computeLoad(solutionStart)[0]);
+        solutionStart.pop_back();
+
+        if (ok) break;
+
+        solution.inPath[tail] = 0;
+        solutionStart.pop_back();
+    }
 
     solutionStart.push_back(destNode);
+
+    //Se anche togliendo nodi non c'è un collegamento valido, la soluzione non è ammissibile
+    if (!arcsExist(solutionStart))
+        return Solution{};      // nodes vuoto = soluzione non valida
     
     //Creiamo una solution e la restituiamo
     solution.nodes = solutionStart;
@@ -201,7 +227,7 @@ Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution, long long best
                 nodes.insert(nodes.begin() + j, i);
 
                 std::vector<int> load = computeLoad(nodes);
-                if (cap->isFeasible(load[0])) {
+                if (arcsExist(nodes) && cap->isFeasible(load[0])) {
                     long long d = computeCost(nodes) - currentSolution.cost;       //    delta = costo nuovo - costo vecchio
                     Move cand = {0, j, i, -1, d};
                     bool aspiration = (currentSolution.cost + d) < bestCost;
@@ -233,14 +259,15 @@ Move TabuSearchAlgo::removeNodeMove(const Solution& currentSolution, long long b
     for (int i = 1; i < (int)nodes.size() - 1; i++) {
         
         int removed = nodes[i];
-        nodes.erase(nodes.begin() + i);
+        nodes.erase(nodes.begin() + i); 
 
-        long long d = computeCost(nodes) - currentSolution.cost;       //    delta = costo nuovo - costo vecchio
-        Move cand = {1, i, -1, removed, d};     //    delta = costo nuovo - costo vecchio
-        bool aspiration = (currentSolution.cost + d) < bestCost;
-        if ((!isTabuMove(-1, removed) || aspiration) && d < bestRemove.delta)                                // 3. salvo se è la migliore finora
-            bestRemove = cand;
-
+        if (arcsExist(nodes)) {
+            long long d = computeCost(nodes) - currentSolution.cost;       //    delta = costo nuovo - costo vecchio
+            Move cand = {1, i, -1, removed, d};     //    delta = costo nuovo - costo vecchio
+            bool aspiration = (currentSolution.cost + d) < bestCost;
+            if ((!isTabuMove(-1, removed) || aspiration) && d < bestRemove.delta)                                // 3. salvo se è la migliore finora
+                bestRemove = cand;
+        }
         nodes.insert(nodes.begin() + i, removed);
         
     }
@@ -272,7 +299,7 @@ Move TabuSearchAlgo::replaceNodeMove(const Solution& currentSolution, long long 
                 nodes[j] = i;
 
                 std::vector<int> load = computeLoad(nodes);
-                if (cap->isFeasible(load[0])) {
+                if (arcsExist(nodes) && cap->isFeasible(load[0])) {
                     long long d = computeCost(nodes) - currentSolution.cost;  
                     Move cand = {2, j, i, removed, d};     //    delta = costo nuovo - costo vecchio
                     bool aspiration = (currentSolution.cost + d) < bestCost;
@@ -338,6 +365,13 @@ void TabuSearchAlgo::addTabuMove(int nodeIn, int nodeOut){
     if (this->tabuList.size() > tenure) {
         this->tabuList.pop_front(); //Esce la mossa piu vecchia
     }
+}
+
+bool TabuSearchAlgo::arcsExist(const std::vector<int>& nodes) {
+    for (size_t k = 0; k + 1 < nodes.size(); k++)
+        if (!problem->areNeighbors(nodes[k], nodes[k + 1], true))
+            return false;
+    return true;
 }
 
 void TabuSearchAlgo::applyMove(Solution& currentSolution, const Move& move){

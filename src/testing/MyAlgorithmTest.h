@@ -43,6 +43,7 @@ class TabuSearchAlgo : public Algorithm {
         Solution run(const Solution& startSolution, int tenure);
         Solution getStartSolution(unsigned seed); 
         bool isTabuMove(int nodeIn, int nodeOut);
+        bool arcsExist(const std::vector<int>& nodes);
         void addTabuMove(int nodeIn, int nodeOut);
         void applyMove(Solution& currentSolution, const Move& move);
         std::vector<int> getLengthsTabuList();

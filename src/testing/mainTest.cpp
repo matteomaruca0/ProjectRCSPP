@@ -10,10 +10,11 @@
 // se troppo piccola permette cicli e non impedisce scelte già prese poco tempo prima,
 // se troppo grande rifiuta scelte che sono da tempo nella lista tabu e che potrebbero essere diventate ottimali
 int main(int argc, char** argv){
+    std::string instance = (argc > 1) ? argv[1] : "instances/toy.txt";
     std::cout << std::fixed << std::setprecision(1);
 
     Solver pw;
-    pw.readProblem("instances/toy.txt");
+    pw.readProblem(instance);
     pw.setAlgorithms({"PWDefault"});
     pw.addAlgorithm(*new TabuSearchAlgo("Tabu Search Test", pw.getProblem()));
     pw.solve();
@@ -27,11 +28,11 @@ int main(int argc, char** argv){
     std::cout << std::endl;
 
     //per ogni nodo stampiamo
-    std::cout << "Nodo | costo nodo | consumo risorsa 0" << std::endl;
-    for (int i = 0; i < pw.getNumberOfNodes(); i++)
-    {
-        std::cout << i << " | " << pw.getNodeCost(i) << " | " << pw.getResNodeConsumption(0, i) << std::endl;
-    }
+    //std::cout << "Nodo | costo nodo | consumo risorsa 0" << std::endl;
+    //for (int i = 0; i < pw.getNumberOfNodes(); i++)
+    //{
+    //    std::cout << i << " | " << pw.getNodeCost(i) << " | " << pw.getResNodeConsumption(0, i) << std::endl;
+    //}
 
     // PWDefault (che raggiunge l'ottimo)
     Path* opt = pw.getAlgorithm(0)->getBestSolution();
