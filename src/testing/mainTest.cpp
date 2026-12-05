@@ -1,6 +1,7 @@
 #include <iostream>
 #include <vector>
 #include <iomanip>
+#include <cmath>
 #include "solver.h"
 #include "MyAlgorithmTest.h"
 
@@ -32,21 +33,31 @@ int main(int argc, char** argv){
         std::cout << i << " | " << pw.getNodeCost(i) << " | " << pw.getResNodeConsumption(0, i) << std::endl;
     }
 
-    if (pw.getNumberOfSolutions() == 0)
-    {
-        std::cout << "Nessuna soluzione" << std::endl;
-        return 0;
+    // PWDefault (che raggiunge l'ottimo)
+    Path* opt = pw.getAlgorithm(0)->getBestSolution();
+    if (!opt) { std::cout << "PWDefault: nessuna soluzione\n"; return 0; }
+    std::cout << "\nOttimo PWDefault: " << opt->getTourAsString()
+              << " | costo: " << opt->getObjective() << "\n";
+
+    // Tabu Search
+    Algorithm* tabu = pw.getAlgorithm(1);
+    Path* best = tabu->getBestSolution();
+    if (!best) { std::cout << "Tabu: nessuna soluzione\n"; return 0; }
+
+    std::cout << "Migliore Tabu:    " << best->getTourAsString()
+              << " | costo: " << best->getObjective()
+              << " | risorsa 0: " << best->getConsumption(0) << " / " << pw.getResUB(0) << "\n";
+
+    double gap = 100.0 * (best->getObjective() - opt->getObjective()) / std::abs((double) opt->getObjective());
+    std::cout << "Gap: " << gap << " %\n\n";
+
+    // --- Dettaglio delle esecuzioni: ordine seed x tenure, come nel ciclo di solve ---
+    auto& sols = tabu->getSolutions();
+    std::cout << "run | costo | gap %\n";
+    for (size_t k = 0; k < sols.size(); k++) {
+        double g = 100.0 * (sols[k].getObjective() - opt->getObjective()) / std::abs((double) opt->getObjective());
+        std::cout << k << " | " << sols[k].getObjective() << " | " << g << "\n";
     }
 
-    std::vector<int> tour = pw.getSolutionTour(0);
-
-    int resourceUsed = 0;
-    for (int node : tour) {
-        resourceUsed += pw.getResNodeConsumption(0, node);
-    }
-
-    std::cout << "Soluzione: " << pw.getSolutionTourAsString(0) << " | Costo totale: " << pw.getSolutionObjective(0) << "\n";
-    std::cout << "Risorsa usata: " << resourceUsed << " / " << pw.getResUB(0) << "\n";
-    
     return 0;
 }

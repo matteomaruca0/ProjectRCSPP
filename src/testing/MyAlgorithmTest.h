@@ -42,11 +42,14 @@ class TabuSearchAlgo : public Algorithm {
     private:
         Solution run(const Solution& startSolution, int tenure);
         Solution getStartSolution(unsigned seed); 
-        Solution findBestMove(Move add, Move remove, Move replace);
-        bool isTabuMove(const Move& m);
+        bool isTabuMove(int nodeIn, int nodeOut);
+        void addTabuMove(int nodeIn, int nodeOut);
+        void applyMove(Solution& currentSolution, const Move& move);
         std::vector<int> getLengthsTabuList();
         long long computeCost(const std::vector<int>& tour);
         std::vector<int> computeLoad(const std::vector<int>& tour);
+        Path toPath(const Solution& solution);
+        void collectRun(unsigned seed, int tenure, double runTime);
 
         Solution currentSolution;
         std::deque<TabuMove> tabuList;

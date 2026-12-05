@@ -7,49 +7,88 @@
 TabuSearchAlgo::TabuSearchAlgo(std::string name, Problem* problem) 
     : Algorithm(name, problem){
     setType(ALGO_HEURISTIC);
+    collector.setCollectionName(name);   // nome del file CSV
+
+    //Modifico le colonne perche io faccio 50 diversi lanci di tabusearch (solo nel testing)
+    if (Parameters::isCollecting()) {
+        collector.init("seed", 0);
+        collector.init("tenure", 0);
+        collector.init("run_time", 0.0);
+        collector.setHeader();
+    }
 }
 
 void TabuSearchAlgo::solve() {
+    collector.startGlobalTime();
+    setStatus(ALGO_OPTIMIZING);
+
     std::vector<int> lengths = getLengthsTabuList();
 
     //Creo 10 soluzioni iniziali e per ogni soluzione iniziale runno l'algoritmo per ogni lunghezza di test
-    for (unsigned int i = 0; i < 10; i++)
+    for (unsigned int seed = 0; seed < 10; seed++)
     {
-        Solution solution = getStartSolution(i);
+        Solution solutionStart = getStartSolution(seed);
         //Ripeto il test per una serie di lunghezze diverse della tabu list
-        for (int length : this->getLengthsTabuList()) {
-            
+        for (int tenure : lengths) {
+            auto t0 = std::chrono::steady_clock::now();
+            Solution best = run(solutionStart, tenure);
+            double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+
+            Path p = toPath(best);
+            addSolution(p);                 // aggiorna best_solution_id se è migliore
+            updateIncumbent((int) best.cost);
+            collectRun(seed, tenure, t);
         }
     }
     
+    collector.stopGlobalTime();
+    setStatus(ALGO_DONE);
+
+    collector.writeData();      // una volta sola, alla fine
+    collector_sol.writeData();
 }
 
+//Posso favorire una certa mossa piuttosto che un altra in determinate situazioni
+//(per esempio )
 Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
     using Clock = std::chrono::steady_clock;
 
-    Solution bestAllSolution = startSolution;
-    Solution bestSolution = startSolution;
+    Solution bestAllSolution = startSolution;   // migliore trovata
+    Solution currentSol      = startSolution;   // soluzione corrente
     this->tabuList.clear();
     this->tenure = tenure;
 
-    //Limite massimo di non miglioramenti
-    const int maxNoImprove = 5*tenure;
+    const int maxNoImprove = 5 * tenure;
     int cont = 0;
 
-    //Tempo massimo dell'intero processo
-    const double timeLimit = 2.0;      // secondi
+    const double timeLimit = 2.0;
     auto startTime = Clock::now();
 
-    while (cont < maxNoImprove 
+    while (cont < maxNoImprove
         && std::chrono::duration<double>(Clock::now() - startTime).count() < timeLimit) {
-        Move bestAdd = addNodeMove(bestSolution, bestAllSolution.cost);
-        Move bestRemove = removeNodeMove(bestSolution, bestAllSolution.cost);
-        Move bestReplace = replaceNodeMove(bestSolution, bestAllSolution.cost);
-        
-    }
-    
 
-    return bestSolution;
+        Move bestAdd     = addNodeMove(currentSol, bestAllSolution.cost);
+        Move bestRemove  = removeNodeMove(currentSol, bestAllSolution.cost);
+        Move bestReplace = replaceNodeMove(currentSol, bestAllSolution.cost);
+
+        Move best = std::min({bestAdd, bestRemove, bestReplace},
+                             [](const Move& a, const Move& b) { return a.delta < b.delta; });
+
+        if (best.delta == std::numeric_limits<long long>::max())
+            break;                                   // nessuna mossa valida
+
+        applyMove(currentSol, best);
+        addTabuMove(best.node, best.nodeOut);
+
+        if (currentSol.cost < bestAllSolution.cost) {
+            bestAllSolution = currentSol;
+            cont = 0;
+        } else {
+            cont++;
+        }
+    }
+
+    return bestAllSolution;
 }
 
 //Genero una serie di valori interi per determinare quale valore calcolato è migliore per la lunghezza della tabulist
@@ -108,7 +147,7 @@ Solution TabuSearchAlgo::getStartSolution(unsigned seed) {
         int newLoad = capacity->extend(load, last, generatedNode);
 
         //Cerca il nodo generato se non lo trova ritorna la fine del vettore e verifico la capacità
-        if (std::find(solutionStart.begin(), solutionStart.end(), generatedNode) == solutionStart.end()) {
+        if (!solution.inPath[generatedNode]) {
             if (capacity->isFeasible(newLoad, generatedNode)) {
                 load = newLoad;
                 last = generatedNode;
@@ -156,7 +195,7 @@ Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution, long long best
         if (i == origin || i == dest)
             continue;
         
-        if (std::find(nodes.begin(), nodes.end(), i) == nodes.end()) {
+        if (!currentSolution.inPath[i]) {
             //Se il nodo non è già dentro lo aggiungo in ogni punto possibile del vettore e vedo dove è ammissibile e dove è 
             for ( int j = 1; j < currentSolution.nodes.size(); j++) {
                 nodes.insert(nodes.begin() + j, i);
@@ -166,7 +205,7 @@ Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution, long long best
                     long long d = computeCost(nodes) - currentSolution.cost;       //    delta = costo nuovo - costo vecchio
                     Move cand = {0, j, i, -1, d};
                     bool aspiration = (currentSolution.cost + d) < bestCost;
-                    if ((!isTabuMove(cand) || aspiration) && d < bestAdd.delta)                                // 3. salvo se è la migliore finora
+                    if ((!isTabuMove(i, -1) || aspiration) && d < bestAdd.delta)                                // 3. salvo se è la migliore finora
                         bestAdd = cand;
                 }
                 
@@ -199,7 +238,7 @@ Move TabuSearchAlgo::removeNodeMove(const Solution& currentSolution, long long b
         long long d = computeCost(nodes) - currentSolution.cost;       //    delta = costo nuovo - costo vecchio
         Move cand = {1, i, -1, removed, d};     //    delta = costo nuovo - costo vecchio
         bool aspiration = (currentSolution.cost + d) < bestCost;
-        if ((!isTabuMove(cand) || aspiration) && d < bestRemove.delta)                                // 3. salvo se è la migliore finora
+        if ((!isTabuMove(-1, removed) || aspiration) && d < bestRemove.delta)                                // 3. salvo se è la migliore finora
             bestRemove = cand;
 
         nodes.insert(nodes.begin() + i, removed);
@@ -226,7 +265,7 @@ Move TabuSearchAlgo::replaceNodeMove(const Solution& currentSolution, long long 
         if (i == origin || i == dest)
             continue;
         
-        if (std::find(nodes.begin(), nodes.end(), i) == nodes.end()) {
+        if (!currentSolution.inPath[i]) {
 
             for ( int j = 1; j < currentSolution.nodes.size()-1; j++) {
                 int removed = nodes[j];
@@ -235,9 +274,9 @@ Move TabuSearchAlgo::replaceNodeMove(const Solution& currentSolution, long long 
                 std::vector<int> load = computeLoad(nodes);
                 if (cap->isFeasible(load[0])) {
                     long long d = computeCost(nodes) - currentSolution.cost;  
-                    Move cand = {0, j, i, -1, d};     //    delta = costo nuovo - costo vecchio
+                    Move cand = {2, j, i, removed, d};     //    delta = costo nuovo - costo vecchio
                     bool aspiration = (currentSolution.cost + d) < bestCost;
-                    if ((!isTabuMove(cand) || aspiration) && d < bestReplace.delta)                                // 3. salvo se è la migliore finora
+                    if ((!isTabuMove(i, removed) || aspiration) && d < bestReplace.delta)                                // 3. salvo se è la migliore finora
                         bestReplace = cand;
                 }
                 
@@ -279,6 +318,71 @@ std::vector<int> TabuSearchAlgo::computeLoad(const std::vector<int>& nodes) {
     return load;
 }
 
-bool isTabuMove(const Move& m) {
+bool TabuSearchAlgo::isTabuMove(int nodeIn, int nodeOut) {
+    for (const TabuMove& move : this->tabuList) {
+        if (nodeIn != -1 && move.addBanned == nodeIn)
+            return true;
 
+        if (nodeOut != -1 && move.removeBanned == nodeOut)
+            return true;
+        
+    }
+    return false;
+}
+
+//Li metto al contrario ovviamente perche se aggiungo un nodo 
+//la mossa tabu è poterlo togliere così anche la remove e replace
+void TabuSearchAlgo::addTabuMove(int nodeIn, int nodeOut){
+    this->tabuList.push_back({nodeOut, nodeIn}); 
+
+    if (this->tabuList.size() > tenure) {
+        this->tabuList.pop_front(); //Esce la mossa piu vecchia
+    }
+}
+
+void TabuSearchAlgo::applyMove(Solution& currentSolution, const Move& move){
+    switch (move.type)
+    {
+    case 0: //ADD
+        currentSolution.nodes.insert(currentSolution.nodes.begin() + move.pos, move.node);
+        currentSolution.inPath[move.node] = 1;
+        break;
+    case 1: //REMOVE
+        currentSolution.nodes.erase(currentSolution.nodes.begin() + move.pos);
+        currentSolution.inPath[move.nodeOut] = 0;
+        break;
+    case 2: //REPLACE
+        currentSolution.nodes[move.pos] = move.node;
+        currentSolution.inPath[move.node] = 1;
+        currentSolution.inPath[move.nodeOut] = 0;
+        break;
+    }
+
+    currentSolution.cost += move.delta;
+    currentSolution.load = computeLoad(currentSolution.nodes);
+}
+
+Path TabuSearchAlgo::toPath(const Solution& s) {
+    Path p;
+    p.setTour(std::list<int>(s.nodes.begin(), s.nodes.end()));
+    p.setObjective((int) s.cost);
+    p.setConsumption(s.load);
+    p.setElementary(true);
+    p.setStatus(PATH_FEASIBLE);   // euristica: ammissibile, non ottima
+    return p;
+}
+
+void TabuSearchAlgo::collectRun(unsigned seed, int tenure, double runTime) {
+    collector.collect("executionID", executionID);
+    if (!Parameters::isCollecting()) return;
+
+    collector.collect("iterations", ++iterations);
+    collector.collect("seed", (int) seed);
+    collector.collect("tenure", tenure);
+    collector.collect("run_time", runTime);
+    collector.collect("ub", incumbent);
+    collector.collect("algo_status", algo_status);
+    collector.saveRecord();
+
+    collectSolution((int) solutions.size() - 1);  // tour di questa esecuzione
 }

@@ -134,3 +134,13 @@ target_link_libraries(ese7mio PRIVATE pathwyse_core)
 target_compile_options(ese7mio PRIVATE -fopenmp)
 target_link_options(ese7mio PRIVATE -fopenmp)
 set_target_properties(ese7mio PROPERTIES BUILD_RPATH "${PW_DIR}/bin")
+
+#Testing Tabu Search
+add_executable(mainTest
+    src/testing/mainTest.cpp
+    src/testing/MyAlgorithmTest.cpp
+)
+target_link_libraries(mainTest PRIVATE pathwyse_core)
+target_compile_options(mainTest PRIVATE -fopenmp)
+target_link_options(mainTest PRIVATE -fopenmp)
+set_target_properties(mainTest PROPERTIES BUILD_RPATH "${PW_DIR}/bin")

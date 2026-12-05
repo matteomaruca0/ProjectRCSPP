@@ -49,5 +49,5 @@ algo/bucket/next_dom_check_percentage = 1.0
 
 # --- Data Collection ---------------------------------------------------------
 
-data_collection/level = -1
-output/write = 0
+data_collection/level = 0
+output/write = 1
