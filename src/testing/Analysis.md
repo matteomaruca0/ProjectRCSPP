@@ -1,0 +1,112 @@
+# Analisi Run di test
+
+Analizzando le prime 2 run di test su tutte le istanze, che differiscono di `maxNoImprove` (prima **50** poi uguale al **numero di nodi**) si è notato che: 
+- C'è un ***generale miglioramento*** dell'ottimo trovato, quindi una ***diminuzione del gap %*** con l'ottimo del `PWDefault`.
+- Le iterazioni si ***bloccano tutte prima dei 2 secondi massimi*** perchè:
+    1. raggiungono il `maxNoImprove`.
+    2. si fermano perchè ***non ci sono più mosse ammissibili*** (questo si nota quando c'è una tenure alta (che è uguale o supera il numero di nodi)).
+
+### Perché bastano poche iterazioni per arrivare al break
+
+Ogni elemento della lista tabu non vieta una singola mossa, ma un **attributo di un nodo**, e quindi blocca molte mosse insieme:
+
+- `removeBanned = v` blocca la remove di `v` **e tutte le replace che fanno uscire `v`**;
+- `addBanned = v` blocca la add di `v` in ogni posizione e tutte le replace che fanno entrare `v`.
+
+Per bloccare tutto bastano quindi due condizioni:
+
+1. **tutti i nodi intermedi del percorso sono vietati in uscita**: non è possibile nessuna remove e nessuna replace (ogni replace deve togliere un nodo del percorso). Servono circa `|percorso| − 2` elementi nella lista;
+2. **il percorso è al limite di capacità**: ogni add supera la capacità, quindi le add sono escluse dall'ammissibilità e non dalla lista tabu.
+
+L'aspirazione non aiuta, perché queste mosse non migliorano la soluzione migliore trovata.
+
+**Esempio.** Percorso `0 → a → b → c → d → 9`, con capacità già al limite e tenure 5.
+
+| Iterazione | Mossa | Percorso | Divieti in lista (uscita / entrata) |
+|---|---|---|---|
+| 1 | replace a → e | 0 e b c d 9 | uscita: e · entrata: a |
+| 2 | replace b → f | 0 e f c d 9 | uscita: e, f · entrata: a, b |
+| 3 | replace c → g | 0 e f g d 9 | uscita: e, f, g · entrata: a, b, c |
+| 4 | replace d → h | 0 e f g h 9 | uscita: e, f, g, h · entrata: a, b, c, d |
+| 5 | **nessuna mossa** | — | e, f, g, h non possono uscire (niente remove né replace), le add superano la capacità → **break** |
+
+Con 4 nodi intermedi bastano 4 mosse: la lista contiene 4 elementi, non uno per ogni mossa possibile. Nelle run reali il break arriva infatti dopo un numero di iterazioni vicino alla lunghezza del percorso (circa 14 iterazioni con percorsi di circa 11 nodi sulle istanze A e B, circa 22 con percorsi di circa 18 nodi su M-n200), e quasi sempre con la capacità al 99–100 %. Il break diventa sistematico quando la tenure supera la lunghezza del percorso: su M-n200 tenure 14 si blocca 1 volta su 10, tenure 28 e 57 10 volte su 10.
+
+## Dati
+
+### Gap % rispetto all'ottimo di `PWDefault`
+
+Per ogni istanza: gap medio sulle 50 run (10 seed × 5 tenure) e gap della run migliore.
+
+| Istanza | Nodi | Gap medio (50) | Gap medio (n) | Gap migliore (50) | Gap migliore (n) |
+|---|---|---|---|---|---|
+| B-n45-k6 | 45 | 62.0 % | 62.0 % | 18.2 % | 18.2 % |
+| A-n54-k7 | 54 | 183.3 % | 182.0 % | 10.8 % | 10.8 % |
+| A-n60-k9 | 60 | 1272.0 % | 1265.7 % | 0.0 % | 0.0 % |
+| P-n76-k4 | 76 | 32.4 % | 30.8 % | 4.3 % | **1.8 %** |
+| P-n76-k5 | 76 | 43.7 % | 43.2 % | 5.5 % | 5.5 % |
+| B-n78-k10 | 78 | 71.7 % | 70.3 % | 1.3 % | 1.3 % |
+| A-n80-k10 | 80 | 53.2 % | 52.1 % | 10.0 % | 10.0 % |
+| M-n101-k10 | 101 | 88.9 % | 85.0 % | 19.2 % | 19.2 % |
+| P-n101-k4 | 101 | 165.1 % | **142.7 %** | 51.8 % | **35.3 %** |
+| M-n151-k12 | 151 | 40.2 % | 38.3 % | 2.1 % | 2.1 % |
+| M-n200-k17 | 200 | 42.9 % | **38.0 %** | 3.4 % | 3.4 % |
+
+> A-n60-k9 ha un ottimo molto vicino a zero (-100000), quindi il gap percentuale risulta molto amplificato e non è confrontabile con quello delle altre istanze.
+
+### Motivo di arresto delle run (`maxNoImprove` = n)
+
+Le run con `maxNoImprove` = 50 non registravano lo `stop_reason`, quindi il conteggio è disponibile solo per la seconda run.
+
+| Istanza | Tempo (0) | `maxNoImprove` (1) | Break (2) |
+|---|---|---|---|
+| B-n45-k6 | 0 | 22 | 28 |
+| A-n54-k7 | 0 | 30 | 20 |
+| A-n60-k9 | 0 | 28 | 22 |
+| P-n76-k4 | 0 | 40 | 10 |
+| P-n76-k5 | 0 | 39 | 11 |
+| B-n78-k10 | 0 | 28 | 22 |
+| A-n80-k10 | 0 | 28 | 22 |
+| M-n101-k10 | 0 | 30 | 20 |
+| P-n101-k4 | 0 | 49 | 1 |
+| M-n151-k12 | 0 | 32 | 18 |
+| M-n200-k17 | 7 | 22 | 21 |
+| **Totale (550 run)** | **7** | **348** | **195** |
+
+### Tenure migliore attuale (`maxNoImprove` = n)
+
+La tenure migliore è quella con il gap medio più basso sui 10 seed. Le tenure provate sono `round(c · √n)` con c ∈ {0.25, 0.5, 1, 2, 4}.
+
+| Istanza | Nodi | Tenure provate | Tenure migliore | c | Gap medio | Seconda migliore (gap medio) |
+|---|---|---|---|---|---|---|
+| B-n45-k6 | 45 | 2, 3, 7, 14, 27 | **3** | 0.5 | 46.7 % | 2 (55.8 %) |
+| A-n54-k7 | 54 | 2, 4, 7, 15, 30 | **4** | 0.5 | 56.2 % | 7 (67.9 %) |
+| A-n60-k9 | 60 | 2, 4, 8, 16, 31 | **4** | 0.5 | 411.0 % | 8 (656.3 %) |
+| P-n76-k4 | 76 | 2, 4, 9, 18, 35 | **9** | 1 | 14.3 % | 18 (19.1 %) |
+| P-n76-k5 | 76 | 2, 4, 9, 18, 35 | **9** | 1 | 29.8 % | 4 (34.9 %) |
+| B-n78-k10 | 78 | 2, 4, 9, 18, 36 | **4** | 0.5 | 49.5 % | 9 (55.5 %) |
+| A-n80-k10 | 80 | 2, 5, 9, 18, 36 | **9** | 1 | 33.1 % | 5 (41.5 %) |
+| M-n101-k10 | 101 | 3, 5, 10, 20, 40 | **10** | 1 | 56.6 % | 5 (71.4 %) |
+| P-n101-k4 | 101 | 3, 5, 10, 20, 40 | **20** | 2 | 107.0 % | 10 (115.1 %) |
+| M-n151-k12 | 151 | 3, 6, 12, 25, 49 | **12** | 1 | 13.2 % | 6 (18.1 %) |
+| M-n200-k17 | 200 | 4, 7, 14, 28, 57 | **7** | 0.5 | 21.9 % | 14 (23.0 %) |
+
+**Riepilogo per fattore c**
+
+| c | Istanze in cui è la migliore | Gap medio (escluso A-n60-k9) |
+|---|---|---|
+| 0.25 | 0 | — |
+| **0.5** | **5** | 52.7 % |
+| **1** | **5** | **46.8 %** |
+| 2 | 1 (P-n101-k4) | — |
+| 4 | 0 | — |
+
+Al momento la scelta è tra **c = 0.5** e **c = 1**: vincono lo stesso numero di istanze, ma c = 1 ha il gap medio più basso. In più c = 1 tende a vincere sulle istanze più grandi e su quelle con percorsi lunghi (P). I fattori 2 e 4 sono penalizzati dalle run che si fermano per il break: il confronto andrà rifatto dopo aver corretto quel problema.
+
+## Migliorie
+
+In questo momento per migliorare dobbiamo eliminare tutte quelle run che si bloccano perchè non ci sono piu mosse ammissibili.
+
+Analizzando sul web ho trovato che esiste un **aspiration criteria di default** che permette la prima mossa inserita nella `Tabu-List` nel caso in cui ci si ritrovi in una fase di stallo nella quale nessuna mossa è piu ammissibile (solitamente quando si ha una tenure alta).
+
+Guardando le slide di ***teoria*** viene citata in un esempio dello zaino in cui si arriva in una fase di stallo; dice di trovare una regola di sblocco come per esempio ammettere la prima mossa aggiunta alla lista tabu (in ultima posizion, la piu vecchia).

@@ -52,7 +52,8 @@ class TabuSearchAlgo : public Algorithm {
         Path toPath(const Solution& solution);
         void collectRun(unsigned seed, int tenure, double runTime);
 
-        Solution currentSolution;
+        int countIter = 0;
+        int stopReason = -1;
         std::deque<TabuMove> tabuList;
         unsigned int tenure;
 };

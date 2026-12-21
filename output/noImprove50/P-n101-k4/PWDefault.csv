@@ -1,0 +1,6 @@
+algo_name,algo_type,relaxation,time,global_time,t_labeling,t_labeling_cumulative,t_ext_fw,t_ext_fw_cumulative,t_ext_bw,t_ext_bw_cumulative,t_join,t_join_cumulative,executionID,iterations,lb,ub,algo_status,bidirectional,timeout,use_visited,it_ext_fw,it_ext_bw,neighbourhood_max_size,NGroute_compliant,record_marked
+PWDefault,Exact,DSSR standard,0.274892,0.274892,0.273751,0.273751,0.234738,0.234738,0.272960,0.272960,0.000384,0.000384,1,1,-3889800,2147483647,1,1,0,1,14942,17115,0,-1,0
+PWDefault,Exact,DSSR standard,0.406201,0.681093,0.404792,0.678543,0.340038,0.574776,0.403710,0.676670,0.000458,0.000842,1,2,-2693000,2147483647,1,1,0,1,19902,23163,6,-1,0
+PWDefault,Exact,DSSR standard,1.014847,1.695940,1.012149,1.690692,0.791790,1.366566,1.007943,1.684613,0.001049,0.001891,1,3,-2155200,2147483647,1,1,0,1,37667,46192,15,-1,0
+PWDefault,Exact,DSSR standard,1.846279,3.542219,1.840096,3.530788,1.836240,3.202806,1.061777,2.746390,0.003566,0.005457,1,4,-1952400,2147483647,1,1,0,1,79282,50521,20,-1,0
+PWDefault,Exact,DSSR standard,3.281355,6.823574,3.271598,6.802386,2.182261,5.385067,3.264607,6.010997,0.009730,0.015187,1,5,-1770200,-1770200,2,1,0,1,94524,125586,29,-1,0

@@ -11,9 +11,12 @@ TabuSearchAlgo::TabuSearchAlgo(std::string name, Problem* problem)
 
     //Modifico le colonne perche io faccio 50 diversi lanci di tabusearch (solo nel testing)
     if (Parameters::isCollecting()) {
+        collector.init("max_no_improve", 0);
         collector.init("seed", 0);
         collector.init("tenure", 0);
+        collector.init("run_iters", 0);
         collector.init("run_time", 0.0);
+        collector.init("stop_reason", 0);
         collector.setHeader();
     }
 }
@@ -54,6 +57,9 @@ void TabuSearchAlgo::solve() {
 //Posso favorire una certa mossa piuttosto che un altra in determinate situazioni
 //(per esempio )
 Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
+    stopReason = -1;
+    countIter = 0;
+
     using Clock = std::chrono::steady_clock;
 
     Solution bestAllSolution = startSolution;   // migliore trovata
@@ -61,7 +67,7 @@ Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
     this->tabuList.clear();
     this->tenure = tenure;
 
-    const int maxNoImprove = 50;
+    const int maxNoImprove = problem->getNumNodes();
     int cont = 0;
 
     const double timeLimit = 2.0;
@@ -70,6 +76,8 @@ Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
     while (cont < maxNoImprove
         && std::chrono::duration<double>(Clock::now() - startTime).count() < timeLimit) {
 
+        ++countIter;
+
         Move bestAdd     = addNodeMove(currentSol, bestAllSolution.cost);
         Move bestRemove  = removeNodeMove(currentSol, bestAllSolution.cost);
         Move bestReplace = replaceNodeMove(currentSol, bestAllSolution.cost);
@@ -77,8 +85,10 @@ Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
         Move best = std::min({bestAdd, bestRemove, bestReplace},
                              [](const Move& a, const Move& b) { return a.delta < b.delta; });
 
-        if (best.delta == std::numeric_limits<long long>::max())
+        if (best.delta == std::numeric_limits<long long>::max()){
+            stopReason = 2; //Motivo break
             break;                                   // nessuna mossa valida
+        }
 
         applyMove(currentSol, best);
         addTabuMove(best.node, best.nodeOut);
@@ -91,6 +101,9 @@ Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
         }
     }
 
+    if (stopReason == -1)
+        stopReason = (cont >= maxNoImprove) ? 1 : 0;
+
     return bestAllSolution;
 }
 
@@ -98,8 +111,6 @@ Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
 //Idea genero n numeri basati sul numero totale di nodi eseguo tabusearch per ogni valore
 //Verifico quale mi ha dato i risultati migliori
 std::vector<int> TabuSearchAlgo::getLengthsTabuList(){
-    Solution solution;
-
     std::vector<int> lengths;
 
     //Eseguo una progressione geometrica partendo da un valore di partenza
@@ -152,9 +163,9 @@ Solution TabuSearchAlgo::getStartSolution(unsigned seed) {
         //e poi verifico se ammissibile estraendo la nuova capacità
         int newLoad = capacity->extend(load, last, generatedNode);
 
-        //Cerca il nodo generato se non lo trova ritorna la fine del vettore e verifico la capacità
+        //Verifico che non sia già presente nel tour iniziale e poi verifico che esista l'arco fra i due
         if (!solution.inPath[generatedNode] && problem->areNeighbors(last, generatedNode, true)) {
-            if (capacity->isFeasible(newLoad, generatedNode)) {
+            if (capacity->isFeasible(newLoad, generatedNode)) { //verifico che la capacità non sfori
                 load = newLoad;
                 last = generatedNode;
                 solutionStart.push_back(generatedNode);
@@ -367,6 +378,7 @@ void TabuSearchAlgo::addTabuMove(int nodeIn, int nodeOut){
     }
 }
 
+//Doppio controllo, passando un tour (vettore di nodi) controlla a coppie l'esistenza di un arco
 bool TabuSearchAlgo::arcsExist(const std::vector<int>& nodes) {
     for (size_t k = 0; k + 1 < nodes.size(); k++)
         if (!problem->areNeighbors(nodes[k], nodes[k + 1], true))
@@ -396,6 +408,7 @@ void TabuSearchAlgo::applyMove(Solution& currentSolution, const Move& move){
     currentSolution.load = computeLoad(currentSolution.nodes);
 }
 
+//Convertiamo a soluzione per pathwhyse
 Path TabuSearchAlgo::toPath(const Solution& s) {
     Path p;
     p.setTour(std::list<int>(s.nodes.begin(), s.nodes.end()));
@@ -406,14 +419,18 @@ Path TabuSearchAlgo::toPath(const Solution& s) {
     return p;
 }
 
-void TabuSearchAlgo::collectRun(unsigned seed, int tenure, double runTime) {
+//Sempre per pathwhyse, dargli i risultati
+void TabuSearchAlgo::collectRun(unsigned seed, int tenure, double runTime){
     collector.collect("executionID", executionID);
     if (!Parameters::isCollecting()) return;
 
     collector.collect("iterations", ++iterations);
+    collector.collect("max_no_improve", problem->getNumNodes());
     collector.collect("seed", (int) seed);
     collector.collect("tenure", tenure);
+    collector.collect("run_iters", countIter);
     collector.collect("run_time", runTime);
+    collector.collect("stop_reason", (int) stopReason);
     collector.collect("ub", incumbent);
     collector.collect("algo_status", algo_status);
     collector.saveRecord();
