@@ -27,7 +27,7 @@ Ogni riga è **una run** (una coppia seed + tenure).
 | `seed` | Seed della soluzione iniziale (colonna aggiunta da noi). |
 | `tenure` | Lunghezza della lista tabu (colonna aggiunta da noi). |
 | `run_iters` | Numero di iterazioni della Tabu Search eseguite in questa run, cioè quanti giri ha fatto il `while` di `run()` (colonna aggiunta da noi). |
-| `stop_reason` | Motivo per cui la run si è fermata: 0 = limite di tempo (2 s), 1 = raggiunto `max_no_improve`, 2 = nessuna mossa valida, perché tutte le mosse sono tabu o non ammissibili (colonna aggiunta da noi). |
+| `stop_reason` | Motivo per cui la run si è fermata: 0 = limite di tempo (2 s), 1 = raggiunto `max_no_improve`, 2 = vicolo cieco: nessuna mossa ammissibile nemmeno dopo aver svuotato la lista tabu con l'aspirazione di default, cioè tutte le mosse violano la capacità o richiedono archi inesistenti (colonna aggiunta da noi). Nelle run fatte prima dell'aspirazione di default, 2 indicava invece che tutte le mosse erano tabu o non ammissibili. |
 | `run_time` | Durata della run in secondi (colonna aggiunta da noi). |
 | `record_marked` | Flag interno del DataCollector di PathWyse. Da ignorare. |
 

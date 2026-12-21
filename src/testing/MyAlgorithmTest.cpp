@@ -78,16 +78,19 @@ Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
 
         ++countIter;
 
-        Move bestAdd     = addNodeMove(currentSol, bestAllSolution.cost);
-        Move bestRemove  = removeNodeMove(currentSol, bestAllSolution.cost);
-        Move bestReplace = replaceNodeMove(currentSol, bestAllSolution.cost);
+        Move best = computeBestMove(currentSol, bestAllSolution);
 
-        Move best = std::min({bestAdd, bestRemove, bestReplace},
-                             [](const Move& a, const Move& b) { return a.delta < b.delta; });
+        // Aspirazione di default: se tutte le mosse sono tabu,
+        // tolgo il divieto più vecchio e riprovo
+        while (best.delta == std::numeric_limits<long long>::max() && !tabuList.empty()) {
+            tabuList.pop_front();
+            best = computeBestMove(currentSol, bestAllSolution);
+        } //Uso un while perche togliendo l'ultima non è garantito di avere delle mosse ammissibili
 
-        if (best.delta == std::numeric_limits<long long>::max()){
-            stopReason = 2; //Motivo break
-            break;                                   // nessuna mossa valida
+        //Tengo lo stesso l'if perche nel caso in cui proprio un problema non abbia nessun nodo intermedio che si possa aggiungere per problemi di capacità nessuna mossa è ammissibile
+        if (best.delta == std::numeric_limits<long long>::max()) {
+            stopReason = 2;   // vicolo cieco: nessuna mossa ammissibile nemmeno senza tabu
+            break;
         }
 
         applyMove(currentSol, best);
@@ -105,6 +108,16 @@ Solution TabuSearchAlgo::run(const Solution& startSolution, int tenure){
         stopReason = (cont >= maxNoImprove) ? 1 : 0;
 
     return bestAllSolution;
+}
+
+//Metodo che mi torna la mossa migliore tra add/remove/replace (creo un metodo perche dopo l'aspect di default devo eseguire questo passaggio piu volte)
+Move TabuSearchAlgo::computeBestMove(const Solution& currentSol, const Solution& bestAllSolution){
+        Move bestAdd = addNodeMove(currentSol, bestAllSolution.cost);
+        Move bestRemove = removeNodeMove(currentSol, bestAllSolution.cost);
+        Move bestReplace = replaceNodeMove(currentSol, bestAllSolution.cost);
+
+        return std::min({bestAdd, bestRemove, bestReplace},
+                             [](const Move& a, const Move& b) { return a.delta < b.delta; });
 }
 
 //Genero una serie di valori interi per determinare quale valore calcolato è migliore per la lunghezza della tabulist
@@ -217,6 +230,7 @@ Solution TabuSearchAlgo::getStartSolution(unsigned seed) {
 Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution, long long bestCost){
     Move bestAdd;
 
+    //Se nessuna è ammissibile ritorna questa
     bestAdd.type = 0;
     bestAdd.pos = -1;
     bestAdd.node = -1;

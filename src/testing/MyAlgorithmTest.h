@@ -46,6 +46,7 @@ class TabuSearchAlgo : public Algorithm {
         bool arcsExist(const std::vector<int>& nodes);
         void addTabuMove(int nodeIn, int nodeOut);
         void applyMove(Solution& currentSolution, const Move& move);
+        Move computeBestMove(const Solution& currentSol, const Solution& bestAllSolution);
         std::vector<int> getLengthsTabuList();
         long long computeCost(const std::vector<int>& tour);
         std::vector<int> computeLoad(const std::vector<int>& tour);

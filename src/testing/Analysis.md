@@ -1,5 +1,7 @@
 # Analisi Run di test
 
+## Primi 2 test a confronto
+
 Analizzando le prime 2 run di test su tutte le istanze, che differiscono di `maxNoImprove` (prima **50** poi uguale al **numero di nodi**) si è notato che: 
 - C'è un ***generale miglioramento*** dell'ottimo trovato, quindi una ***diminuzione del gap %*** con l'ottimo del `PWDefault`.
 - Le iterazioni si ***bloccano tutte prima dei 2 secondi massimi*** perchè:
@@ -32,9 +34,9 @@ L'aspirazione non aiuta, perché queste mosse non migliorano la soluzione miglio
 
 Con 4 nodi intermedi bastano 4 mosse: la lista contiene 4 elementi, non uno per ogni mossa possibile. Nelle run reali il break arriva infatti dopo un numero di iterazioni vicino alla lunghezza del percorso (circa 14 iterazioni con percorsi di circa 11 nodi sulle istanze A e B, circa 22 con percorsi di circa 18 nodi su M-n200), e quasi sempre con la capacità al 99–100 %. Il break diventa sistematico quando la tenure supera la lunghezza del percorso: su M-n200 tenure 14 si blocca 1 volta su 10, tenure 28 e 57 10 volte su 10.
 
-## Dati
+### Dati
 
-### Gap % rispetto all'ottimo di `PWDefault`
+#### Gap % rispetto all'ottimo di `PWDefault`
 
 Per ogni istanza: gap medio sulle 50 run (10 seed × 5 tenure) e gap della run migliore.
 
@@ -54,7 +56,7 @@ Per ogni istanza: gap medio sulle 50 run (10 seed × 5 tenure) e gap della run m
 
 > A-n60-k9 ha un ottimo molto vicino a zero (-100000), quindi il gap percentuale risulta molto amplificato e non è confrontabile con quello delle altre istanze.
 
-### Motivo di arresto delle run (`maxNoImprove` = n)
+#### Motivo di arresto delle run (`maxNoImprove` = n)
 
 Le run con `maxNoImprove` = 50 non registravano lo `stop_reason`, quindi il conteggio è disponibile solo per la seconda run.
 
@@ -73,7 +75,7 @@ Le run con `maxNoImprove` = 50 non registravano lo `stop_reason`, quindi il cont
 | M-n200-k17 | 7 | 22 | 21 |
 | **Totale (550 run)** | **7** | **348** | **195** |
 
-### Tenure migliore attuale (`maxNoImprove` = n)
+#### Tenure migliore attuale (`maxNoImprove` = n)
 
 La tenure migliore è quella con il gap medio più basso sui 10 seed. Le tenure provate sono `round(c · √n)` con c ∈ {0.25, 0.5, 1, 2, 4}.
 
@@ -103,10 +105,87 @@ La tenure migliore è quella con il gap medio più basso sui 10 seed. Le tenure 
 
 Al momento la scelta è tra **c = 0.5** e **c = 1**: vincono lo stesso numero di istanze, ma c = 1 ha il gap medio più basso. In più c = 1 tende a vincere sulle istanze più grandi e su quelle con percorsi lunghi (P). I fattori 2 e 4 sono penalizzati dalle run che si fermano per il break: il confronto andrà rifatto dopo aver corretto quel problema.
 
-## Migliorie
+### Migliorie
 
 In questo momento per migliorare dobbiamo eliminare tutte quelle run che si bloccano perchè non ci sono piu mosse ammissibili.
 
 Analizzando sul web ho trovato che esiste un **aspiration criteria di default** che permette la prima mossa inserita nella `Tabu-List` nel caso in cui ci si ritrovi in una fase di stallo nella quale nessuna mossa è piu ammissibile (solitamente quando si ha una tenure alta).
 
 Guardando le slide di ***teoria*** viene citata in un esempio dello zaino in cui si arriva in una fase di stallo; dice di trovare una regola di sblocco come per esempio ammettere la prima mossa aggiunta alla lista tabu (in ultima posizion, la piu vecchia).
+
+## Terzo test (Aspiration Criteria by Default)
+
+Con il nuovo test nessuna run si ferma a causa di un vicolo cieco grazie al nuovo criterio e per come sono costruiti i problemi nella fold instances.
+
+### Motivo di arresto delle run (senza / con aspirazione di default)
+
+| Motivo di arresto | Senza aspirazione di default | Con aspirazione di default |
+|---|---|---|
+| Tempo (0) | 7 | 19 |
+| `maxNoImprove` (1) | 348 | 531 |
+| Break / vicolo cieco (2) | 195 | **0** |
+
+Aggiungendo il criterio di aspirazione di default si nota un netto **miglioramento** sulle istanze che prima si bloccavano, e si **abbassa il gap medio**, questo conferma che con una tenure più alta e questo criterio si migliora la soluzione.
+
+### Tenure grandi: prima e dopo l'aspirazione di default
+
+| Istanza | Tenure | Gap medio prima → dopo | Iterazioni prima → dopo |
+|---|---|---|---|
+| A-n54-k7 | 15 | 309 → **153 %** | 14 → 80 |
+| M-n101-k10 | 20 | 108 → **61 %** | 18 → 151 |
+| M-n151-k12 | 25 | 64 → **36 %** | 54 → 228 |
+| A-n80-k10 | 18 | 67 → **48 %** | 15 → 131 |
+| M-n200-k17 | 28 | 53 → **45 %** | 22 → 262 |
+
+### Dati
+
+#### Tenure migliore attuale (`maxNoImprove` = n && Default Criteria)
+
+La tenure migliore è quella con il gap medio più basso sui 10 seed. Le tenure provate sono `round(c · √n)` con c ∈ {0.25, 0.5, 1, 2, 4}.
+
+| Istanza | Nodi | Tenure provate | Tenure migliore | c | Gap medio | Seconda migliore (gap medio) |
+|---|---|---|---|---|---|---|
+| B-n45-k6 | 45 | 2, 3, 7, 14, 27 | **7** | 1 | 41.0 % | 3 (46.7 %) |
+| A-n54-k7 | 54 | 2, 4, 7, 15, 30 | **4** | 0.5 | 56.2 % | 7 (67.9 %) |
+| A-n60-k9 | 60 | 2, 4, 8, 16, 31 | **4** | 0.5 | 411.0 % | 8 (656.3 %) |
+| P-n76-k4 | 76 | 2, 4, 9, 18, 35 | **9** | 1 | 14.3 % | 18 (19.1 %) |
+| P-n76-k5 | 76 | 2, 4, 9, 18, 35 | **9** | 1 | 29.8 % | 4 (34.9 %) |
+| B-n78-k10 | 78 | 2, 4, 9, 18, 36 | **4** | 0.5 | 49.5 % | 9 (53.8 %) |
+| A-n80-k10 | 80 | 2, 5, 9, 18, 36 | **9** | 1 | 20.0 % | 5 (41.5 %) |
+| M-n101-k10 | 101 | 3, 5, 10, 20, 40 | **10** | 1 | 56.6 % | 20 (61.3 %) |
+| P-n101-k4 | 101 | 3, 5, 10, 20, 40 | **20** | 2 | 107.0 % | 10 (115.1 %) |
+| M-n151-k12 | 151 | 3, 6, 12, 25, 49 | **12** | 1 | 13.2 % | 6 (18.1 %) |
+| M-n200-k17 | 200 | 4, 7, 14, 28, 57 | **14** | 1 | 21.1 % | 7 (21.9 %) |
+
+**Riepilogo per fattore c**
+
+| c | Istanze in cui è la migliore | Gap medio (escluso A-n60-k9) |
+|---|---|---|
+| 0.25 | 0 | 74.7 % |
+| 0.5 | 3 | 52.7 % |
+| **1** | **7** | **43.3 %** |
+| 2 | 1 (P-n101-k4) | 63.9 % |
+| 4 | 0 | 84.1 % |
+
+Con l'aspirazione di default **c = 1** diventa la scelta migliore: vince su 7 istanze su 11 e ha il gap medio più basso. Rispetto al test precedente B-n45-k6 (3 → 7) e M-n200-k17 (7 → 14) passano da c = 0.5 a c = 1. I fattori 2 e 4 migliorano rispetto a prima, ma restano lontani da c = 1.
+
+### Top 10 Run con Gap minore
+
+Il **gap medio** della tenure migliore resta alto, ma questo non significa che l'algoritmo sia sempre lontano dall'ottimo di `PWDefault`. Il risultato dipende molto dalla soluzione iniziale: con alcuni seed la ricerca arriva vicino all'ottimo (in 6 istanze su 11 almeno una run scende sotto il 10 %, e su A-n60-k9 trova l'ottimo esatto), mentre con altri resta bloccata in un minimo locale e alza la media. 
+
+Le 10 run con il gap più basso fra tutte le istanze, considerando solo la tenure migliore trovata (c = 1, cioè tenure = `round(√n)`), nel test con `maxNoImprove` = n e aspirazione di default.
+
+| # | Istanza | Nodi | Seed | Tenure | Costo Tabu | Ottimo `PWDefault` | Gap | Iterazioni | Stop | Tempo |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | A-n60-k9 | 60 | 8 | 8 | -100000 | -100000 | **0.0 %** | 172 | 1 | 0.07 s |
+| 2 | P-n76-k4 | 76 | 0 | 9 | -8669100 | -8827600 | 1.8 % | 211 | 1 | 0.34 s |
+| 3 | M-n151-k12 | 151 | 6 | 12 | -7774000 | -7999600 | 2.8 % | 391 | 1 | 1.18 s |
+| 4 | P-n76-k4 | 76 | 3 | 9 | -8535400 | -8827600 | 3.3 % | 387 | 1 | 0.63 s |
+| 5 | P-n76-k4 | 76 | 7 | 9 | -8428700 | -8827600 | 4.5 % | 161 | 1 | 0.27 s |
+| 6 | P-n76-k4 | 76 | 5 | 9 | -8426500 | -8827600 | 4.5 % | 133 | 1 | 0.22 s |
+| 7 | M-n200-k17 | 200 | 3 | 14 | -11316600 | -12121000 | 6.6 % | 406 | 0 | 2.00 s |
+| 8 | P-n76-k4 | 76 | 1 | 9 | -8164900 | -8827600 | 7.5 % | 140 | 1 | 0.23 s |
+| 9 | A-n80-k10 | 80 | 4 | 9 | -9729500 | -10528300 | 7.6 % | 125 | 1 | 0.09 s |
+| 10 | M-n151-k12 | 151 | 9 | 12 | -7311400 | -7999600 | 8.6 % | 319 | 1 | 0.93 s |
+
+Stop: 0 = limite di tempo, 1 = `maxNoImprove`.
