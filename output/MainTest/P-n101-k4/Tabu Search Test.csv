@@ -1,0 +1,2 @@
+algo_name,algo_type,time,global_time,executionID,iterations,lb,ub,algo_status,bidirectional,timeout,max_no_improve,tenure,run_iters,stop_reason,record_marked
+Tabu Search Test,NA,2.002824,2.002824,1,1,-2147483648,780400,2,0,0,102,10,441,0,0

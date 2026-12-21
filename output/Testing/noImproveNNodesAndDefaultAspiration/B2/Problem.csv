@@ -1,0 +1,2 @@
+problem_name,nodes,arcs,symmetric,directed,cyclic,nres,nres_complex,origin,destination,obj_lb,obj_ub,r0_lb,r0_ub,arcs_per_node,record_marked
+B-n78-k10,79,6239,-1,1,1,1,0,0,78,-2147483648,2147483647,0,100,78.974684,0

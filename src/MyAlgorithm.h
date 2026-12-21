@@ -44,12 +44,15 @@ class TabuSearchAlgo : public Algorithm {
         bool arcsExist(const std::vector<int>& nodes);
         void addTabuMove(int nodeIn, int nodeOut);
         void applyMove(Solution& currentSolution, const Move& move);
-        unsigned int getLengthTabuList();
+        Move computeBestMove(const Solution& currentSol, const Solution& bestAllSolution);
+        void genTenureTabuList();
         long long computeCost(const std::vector<int>& tour);
         std::vector<int> computeLoad(const std::vector<int>& tour);
         Path toPath(const Solution& solution);
-        void collectRun(int tenure, double runTime);
+        void collectRun();
 
+        int countIter = 0;
+        int stopReason = -1;
         std::deque<TabuMove> tabuList;
         unsigned int tenure;
 };

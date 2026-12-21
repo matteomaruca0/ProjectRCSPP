@@ -9,6 +9,15 @@ TabuSearchAlgo::TabuSearchAlgo(std::string name, Problem* problem)
     setType(ALGO_HEURISTIC);
 
     collector.setCollectionName(name);   // nome del file CSV
+
+    //Modifico le colonne perche io faccio 50 diversi lanci di tabusearch (solo nel testing)
+    if (Parameters::isCollecting()) {
+        collector.init("max_no_improve", 0);
+        collector.init("tenure", 0);
+        collector.init("run_iters", 0);
+        collector.init("stop_reason", 0);
+        collector.setHeader();
+    }
 }
 
 //Scelta della dimensione della lista Tabu
@@ -27,8 +36,97 @@ TabuSearchAlgo::TabuSearchAlgo(std::string name, Problem* problem)
         //migliore <- s
 
 //restituisci migliore
+
+//Metodi run + solve
 void TabuSearchAlgo::solve() {
-    //TODO: copiare dal test senza le ripetizioni dei for (metodi run + solve)
+    collector.startGlobalTime();
+    setStatus(ALGO_OPTIMIZING);
+
+    using Clock = std::chrono::steady_clock;
+
+    Solution startSolution = getStartSolution();
+
+    if (startSolution.nodes.empty()) {
+        stopReason = 3;              // 3 = nessuna soluzione iniziale ammissibile
+        collector.stopGlobalTime();
+        setStatus(ALGO_DONE);
+        collectRun();
+        collector.writeData();
+        collector_sol.writeData();
+        return;
+    }
+
+    Solution bestAllSolution = startSolution;   // migliore trovata
+    Solution currentSol      = startSolution;   // soluzione corrente
+    this->tabuList.clear();
+    genTenureTabuList();
+
+    const int maxNoImprove = problem->getNumNodes();
+    int cont = 0;
+
+    const double timeLimit = 2.0;
+    auto startTime = Clock::now();
+
+    countIter = 0;
+    stopReason = -1;
+
+    while (cont < maxNoImprove
+        && std::chrono::duration<double>(Clock::now() - startTime).count() < timeLimit) {
+
+        ++countIter;
+
+        Move best = computeBestMove(currentSol, bestAllSolution);
+
+        // Aspirazione di default: se tutte le mosse sono tabu,
+        // tolgo il divieto più vecchio e riprovo
+        while (best.delta == std::numeric_limits<long long>::max() && !tabuList.empty()) {
+            tabuList.pop_front();
+            best = computeBestMove(currentSol, bestAllSolution);
+        } //Uso un while perche togliendo l'ultima non è garantito di avere delle mosse ammissibili
+
+        //Tengo lo stesso l'if perche nel caso in cui proprio un problema non abbia nessun nodo intermedio che si possa aggiungere per problemi di capacità nessuna mossa è ammissibile
+        if (best.delta == std::numeric_limits<long long>::max()) {   
+            stopReason = 2;
+            break; // vicolo cieco: nessuna mossa ammissibile nemmeno senza tabu
+        }
+
+        applyMove(currentSol, best);
+        addTabuMove(best.node, best.nodeOut);
+
+        if (currentSol.cost < bestAllSolution.cost) {
+            bestAllSolution = currentSol;
+            cont = 0;
+        } else {
+            cont++;
+        }
+    }
+
+    if (stopReason == -1)
+        stopReason = (cont >= maxNoImprove) ? 1 : 0;
+
+
+    collector.stopGlobalTime();
+    setStatus(ALGO_DONE);
+
+    Path p = toPath(bestAllSolution);
+    addSolution(p);
+    updateIncumbent((int) bestAllSolution.cost);
+
+    collectRun();          
+
+    collector.writeData();  
+    collector_sol.writeData();
+
+}
+
+//Metodo che mi torna la mossa migliore tra add/remove/replace (creo un metodo perche dopo l'aspect di default devo eseguire questo passaggio piu volte)
+Move TabuSearchAlgo::computeBestMove(const Solution& currentSol, const Solution& bestAllSolution){
+        Move bestAdd = addNodeMove(currentSol, bestAllSolution.cost);
+        Move bestRemove = removeNodeMove(currentSol, bestAllSolution.cost);
+        Move bestReplace = replaceNodeMove(currentSol, bestAllSolution.cost);
+
+        return std::min({bestAdd, bestRemove, bestReplace},
+                             [](const Move& a, const Move& b) { return a.delta < b.delta; });
 }
 
 Move TabuSearchAlgo::addNodeMove(const Solution& currentSolution, long long bestCost){
@@ -287,13 +385,13 @@ void TabuSearchAlgo::applyMove(Solution& currentSolution, const Move& move){
 }
 
 //Questo è diverso non generiamo più un vettore perche dopo l'analisi si sceglie sempre un valore sempre in modo geometrico
-unsigned int TabuSearchAlgo::getLengthTabuList(){
+void TabuSearchAlgo::genTenureTabuList(){
     int numeroNodi = this->problem->getNumNodes();
 
     double startValue = std::sqrt(numeroNodi);
 
     //Dalla fase di testing il migliore era sempre con questa lunghezza di tabu list
-    return (int) std::round(startValue*0.25);
+    tenure = std::round(startValue*1);
 }
 
 long long TabuSearchAlgo::computeCost(const std::vector<int>& tour){
@@ -331,13 +429,15 @@ Path TabuSearchAlgo::toPath(const Solution& s) {
 }
 
 //Sempre per pathwhyse, dargli i risultati
-void TabuSearchAlgo::collectRun(int tenure, double runTime) {
+void TabuSearchAlgo::collectRun() {
     collector.collect("executionID", executionID);
     if (!Parameters::isCollecting()) return;
 
     collector.collect("iterations", ++iterations);
-    collector.collect("tenure", tenure);
-    collector.collect("run_time", runTime);
+    collector.collect("max_no_improve", problem->getNumNodes());
+    collector.collect("tenure", (int) tenure);
+    collector.collect("run_iters", countIter);
+    collector.collect("stop_reason", (int) stopReason);
     collector.collect("ub", incumbent);
     collector.collect("algo_status", algo_status);
     collector.saveRecord();

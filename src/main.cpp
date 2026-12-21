@@ -9,14 +9,16 @@
 // per ogni c'è un premio (si somma al costo) e un consumo (che consuma la capacità)
 // per ogni arco ce un costo (si somma al costo)
 int main(int argc, char** argv){
+    std::string instance = (argc > 1) ? argv[1] : "instances/toy.txt";
     std::cout << std::fixed << std::setprecision(1);
 
     Solver pw;
-    pw.readProblem("instances/toy.txt");
+    pw.readProblem(instance);
     pw.setAlgorithms({"PWDefault"});
-    pw.addAlgorithm(*new TabuSearchAlgo("Tabu Search", pw.getProblem()));
+    pw.addAlgorithm(*new TabuSearchAlgo("Tabu Search Test", pw.getProblem()));
     pw.solve();
 
+    //Dati del problema
     std::cout << "Nome: " << pw.getName() << " | nodi: " << pw.getNumberOfNodes() << std::endl;
     std::cout << "Origine: " << pw.getOrigin() << " | destinazione: " << pw.getDestination() << std::endl;
     std::cout << "Orientato: " << ((pw.isDirected() == 1) ? "Si" : "No") << " | ciclico: " << ((pw.isGraphCyclic() == 1) ? "Si" : "No") << " | simmetrico: " << ((pw.isSymmetric() == 1) ? "Si" : "No" ) << std::endl;
@@ -24,28 +26,23 @@ int main(int argc, char** argv){
 
     std::cout << std::endl;
 
-    //per ogni nodo stampiamo
-    std::cout << "Nodo | costo nodo | consumo risorsa 0" << std::endl;
-    for (int i = 0; i < pw.getNumberOfNodes(); i++)
-    {
-        std::cout << i << " | " << pw.getNodeCost(i) << " | " << pw.getResNodeConsumption(0, i) << std::endl;
-    }
+    // PWDefault (che raggiunge l'ottimo)
+    Path* opt = pw.getAlgorithm(0)->getBestSolution();
+    if (!opt) { std::cout << "PWDefault: nessuna soluzione\n"; return 0; }
+    std::cout << "\nOttimo PWDefault: " << opt->getTourAsString()
+              << " | costo: " << opt->getObjective() << "\n";
 
-    if (pw.getNumberOfSolutions() == 0)
-    {
-        std::cout << "Nessuna soluzione" << std::endl;
-        return 0;
-    }
+    // Tabu Search
+    Algorithm* tabu = pw.getAlgorithm(1);
+    Path* best = tabu->getBestSolution();
+    if (!best) { std::cout << "Tabu: nessuna soluzione\n"; return 0; }
 
-    std::vector<int> tour = pw.getSolutionTour(0);
+    std::cout << "Migliore Tabu:    " << best->getTourAsString()
+              << " | costo: " << best->getObjective()
+              << " | risorsa 0: " << best->getConsumption(0) << " / " << pw.getResUB(0) << "\n";
 
-    int resourceUsed = 0;
-    for (int node : tour) {
-        resourceUsed += pw.getResNodeConsumption(0, node);
-    }
-
-    std::cout << "Soluzione: " << pw.getSolutionTourAsString(0) << " | Costo totale: " << pw.getSolutionObjective(0) << "\n";
-    std::cout << "Risorsa usata: " << resourceUsed << " / " << pw.getResUB(0) << "\n";
+    double gap = 100.0 * (best->getObjective() - opt->getObjective()) / std::abs((double) opt->getObjective());
+    std::cout << "Gap: " << gap << " %\n\n";
     
     return 0;
 }
