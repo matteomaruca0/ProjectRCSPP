@@ -189,3 +189,28 @@ Le 10 run con il gap più basso fra tutte le istanze, considerando solo la tenur
 | 10 | M-n151-k12 | 151 | 9 | 12 | -7311400 | -7999600 | 8.6 % | 319 | 1 | 0.93 s |
 
 Stop: 0 = limite di tempo, 1 = `maxNoImprove`.
+
+### Valutazioni
+
+Valutando i risulati ancora il *gap %* calcolato sull'ottimo dell'algoritmo **PWDefault** è ancora molto alto, questo è dato da 2 motivi principali (secondo me):
+- Il risultato è molto dipendente dal ***tour iniziale***
+- Si nota che in molte run l'algoritmo non usa ancora tutto il tempo a disposizione ma termina molto prima per `maxNoImprove`.
+
+Perchè è molto dipendente dalla soluzione iniziale? A causa delle mosse che ho implementato, noi abbiamo:
+- ***ADD***
+- ***REMOVE***
+- ***REPLACE***
+
+Sono mosse molto semplici che non vanno ad invertire l'ordine dei nodi generati inizialmente o meglio servirebbero molteplici mosse ripetute per togliere un nodo in un punto e rimetterlo in un altro; quindi se la soluzione iniziale è vicina all'ottimo l'algoritmo avrà un *gap %* molto più basso.
+
+### Migliorie
+
+1. Cambiare ***metodo di generazione*** della soluzione iniziale.
+2. Aggiungere una mossa ***Swap/2OPT*** per invertire l'ordine dei nodi che sono stati generati dalla soluzione iniziale.
+3. Visto che pochissime run usano tutto il tempo a disposizione si puo far ***ripartire l'algoritmo dall'ultima soluzione*** trovata finche non finisce il tempo e mostrare solo la soluzione migliore.
+
+### Conclusioni delle valutazioni con il prof
+
+Dalla discussione con il professore le mie intuizioni sono corrette, come consigliato procedo con:
+1. l'implementazione di un metodo di generazione diverso da quello attuale, un ***Nearest Neighbor pesato***, partendo dal nodo di partenza guardo i nodi vicini e il peso dei loro archi, genero un nodo casuale tra quelli pesando la scelta in base al costo dell'arco (più facile che esca un nodo con un arco di costo minore che lo collega)
+2. Aggiunta di una mossa la ***Swap/2OPT***
