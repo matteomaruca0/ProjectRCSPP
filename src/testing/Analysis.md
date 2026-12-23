@@ -214,3 +214,73 @@ Sono mosse molto semplici che non vanno ad invertire l'ordine dei nodi generati 
 Dalla discussione con il professore le mie intuizioni sono corrette, come consigliato procedo con:
 1. l'implementazione di un metodo di generazione diverso da quello attuale, un ***Nearest Neighbor pesato***, partendo dal nodo di partenza guardo i nodi vicini e il peso dei loro archi, genero un nodo casuale tra quelli pesando la scelta in base al costo dell'arco (più facile che esca un nodo con un arco di costo minore che lo collega)
 2. Aggiunta di una mossa la ***Swap/2OPT***
+
+## Quarto test (Nuovo metodo di generazione della soluzione iniziale)
+
+Ho implementato un nuovo metodo di generazione della soluzione iniziale, perchè l'algoritmo a volte raggiunge un buon risulato vicino all'ottimo ma secondo me solo quando la soluzione iniziale generata è vicina all'ottimo.
+
+### Implementazione
+
+Quindi come mi ha suggerito il prof ho rifatto il metodo implementando un ***Nearest Neighbor pesato***, per ogni nodo scelto partendo dal nodo di **Origine** uso il metodo fornito dalla libreria: `problem->getNeighbors(int node, true);` (che restituisce il vettore dei vicini) io scorro i vicini e verifico che:
+1. Che **non sia già stato scelto**
+2. Che abbia **l'arco con il nodo di destinazione** (così non devo togliere l'ultimo nodo finche non ce ne uno che è collegato con la fine)
+3. Che sia **ammissibile** (non sfori la capacità)
+4. Che **non sia il nodo di fine**
+
+Se supera queste verifiche entra nel vettore dei candidati, per ogni vettore candidato calcolo una probabilità basata sul costo dell'arco che lo collega e il premio che fornisce:
+```
+prob = arc_max - (costo_arc + premio_nodo) + 1;
+```
+
+Questo non è un valore tra 0 - 1 quindi poi uso questo comodissimo pezzo di codice trovato online:
+
+```C++
+#include <random>
+std::discrete_distribution<int> pick(weights.begin(), weights.end());
+int nodeGenerated = candidates[pick(rng)];
+```
+
+In questo modo scelgo in modo casuale pesato in base al costo dell'arco e del premio il nodo (non scelgo sempre il migliore).
+Ripeto questo procedimento finchè nessun vicino del nodo in esame è ammissibile, allora aggiungo la fine e chiudo la soluzione iniziale.
+
+### Risultati
+
+Test con `maxNoImprove` = n, aspirazione di default e la nuova soluzione iniziale (Nearest Neighbor pesato). Per ogni istanza e per ogni fattore c (tenure = `round(c · √n)`) i valori sono la media sui 10 seed.
+
+#### Gap % medio per fattore c
+
+Tra parentesi la tenure corrispondente. In grassetto il gap medio più basso dell'istanza.
+
+| Istanza | Nodi | Ottimo `PWDefault` | c = 0.25 | c = 0.5 | c = 1 | c = 2 | c = 4 |
+|---|---|---|---|---|---|---|---|
+| B-n45-k6 | 45 | -7427800 | 41.3 % (2) | **35.6 %** (3) | 44.3 % (7) | 59.4 % (14) | 59.4 % (27) |
+| A-n54-k7 | 54 | -1249200 | 172.2 % (2) | 92.4 % (4) | **66.4 %** (7) | 155.5 % (15) | 172.7 % (30) |
+| A-n60-k9 | 60 | -100000 | 1116.0 % (2) | **245.9 %** (4) | 622.1 % (8) | 1209.9 % (16) | 1568.7 % (31) |
+| P-n76-k4 | 76 | -8827600 | 39.6 % (2) | 24.9 % (4) | **14.0 %** (9) | 17.5 % (18) | 43.8 % (35) |
+| P-n76-k5 | 76 | -10763300 | 39.2 % (2) | 24.4 % (4) | **20.6 %** (9) | 34.2 % (18) | 49.4 % (35) |
+| B-n78-k10 | 78 | -4433300 | 66.4 % (2) | 65.0 % (4) | **29.9 %** (9) | 92.8 % (18) | 92.8 % (36) |
+| A-n80-k10 | 80 | -10528300 | 41.0 % (2) | 21.9 % (5) | **20.4 %** (9) | 43.9 % (18) | 53.5 % (36) |
+| M-n101-k10 | 101 | -3262800 | 112.1 % (3) | 81.6 % (5) | **73.9 %** (10) | 81.9 % (20) | 98.6 % (40) |
+| P-n101-k4 | 101 | -1770200 | 149.9 % (3) | 110.7 % (5) | 81.9 % (10) | **73.8 %** (20) | 124.0 % (40) |
+| M-n151-k12 | 151 | -7999600 | 46.2 % (3) | 27.3 % (6) | **20.2 %** (12) | 41.0 % (25) | 64.1 % (49) |
+| M-n200-k17 | 200 | -12121000 | 46.7 % (4) | 29.8 % (7) | **29.6 %** (14) | 53.3 % (28) | 60.4 % (57) |
+
+#### Riepilogo per fattore c (confronto con il terzo test)
+
+Medie sulle istanze, escluso A-n60-k9 (ottimo vicino a zero, gap amplificato). "Gap migliore medio" è la media, sulle istanze, del gap della run migliore fra i 10 seed.
+
+| c | Istanze in cui è la migliore (prima → ora) | Gap medio (prima → ora) | Gap migliore medio (prima → ora) | Iterazioni medie (prima → ora) |
+|---|---|---|---|---|
+| 0.25 | 0 → 0 | 74.7 → 75.5 % | 18.9 → 15.5 % | 134 → 135 |
+| 0.5 | 3 → 2 | 52.7 → 51.3 % | 16.2 → 12.6 % | 177 → 187 |
+| **1** | **7 → 8** | **43.3 → 40.1 %** | **12.0 → 9.9 %** | 196 → 190 |
+| 2 | 1 → 1 | 63.9 → 65.3 % | 16.5 → 23.6 % | 151 → 150 |
+| 4 | 0 → 0 | 84.1 → 81.9 % | 24.0 → 25.3 % | 124 → 125 |
+
+**c = 1** resta la scelta migliore: vince su 8 istanze su 11 e ha il gap medio più basso (40.1 %). Rispetto al terzo test il miglioramento medio è piccolo (43.3 → 40.1 % con c = 1), ma non è uniforme. Confrontando il gap medio della tenure migliore di ogni istanza:
+- migliorano soprattutto **B-n78-k10** (49.5 → 29.9 %), **P-n101-k4** (107.0 → 73.8 %) e **P-n76-k5** (29.8 → 20.6 %); su P-n76-k5, M-n101-k10 e M-n151-k12 almeno una run trova l'ottimo (gap 0.0 %);
+- peggiorano invece **A-n54-k7** (56.2 → 66.4 %), **M-n101-k10** (56.6 → 73.9 %) e **M-n200-k17** (21.1 → 29.6 %).
+
+La nuova soluzione iniziale abbassa soprattutto il **gap della run migliore** (12.0 → 9.9 % con c = 1), mentre la media resta alta: il risultato dipende ancora molto dal seed. Le mosse ADD/REMOVE/REPLACE non cambiano l'ordine dei nodi, quindi il passo successivo resta la mossa **Swap/2-opt**.
+
+Si denota un piccolo miglioramento nulla di più.

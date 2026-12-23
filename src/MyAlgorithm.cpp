@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <random>
 
 //Contiene l'implementazione
 #include "MyAlgorithm.h"
@@ -255,12 +256,11 @@ Solution TabuSearchAlgo::getStartSolution(){
 
     std::vector<int> solutionStart;
 
-    //Randomico basato sul tempo
-    std::srand(static_cast<unsigned>(std::chrono::high_resolution_clock::now().time_since_epoch().count()));
+    std::mt19937 rng(
+        static_cast<unsigned>(std::chrono::high_resolution_clock::now().time_since_epoch().count()));
 
     int numNodes = this->problem->getNumNodes();
 
-    //Genero il numero di nodi da generare
     int startNode = problem->getOrigin();
     int destNode = problem->getDestination();
 
@@ -270,64 +270,70 @@ Solution TabuSearchAlgo::getStartSolution(){
 
     bool finish = false;
 
-    solution.inPath.assign(numNodes, 0);
+    solution.inPath.assign(numNodes, 0); //Riempie inPath[] di 0
     solutionStart.push_back(startNode);
     solution.inPath[startNode] = 1;
 
-    int tries = 0;
-    const int maxTries = 10 * numNodes;
-    
-    //Genero un nodo controllo che non è già compreso nel vettore e poi ripeto finche la capacità non sfora
-    //quando sfora esco
-
+    auto* obj = problem->getObj();
+   
     do {
-        //genero un nodo casuale (in teoria già cosi escludo inizio e fine)
-        int generatedNode = std::rand() % (numNodes - 2) + 1;
+        const std::vector<int>& neighbors = problem->getNeighbors(last, true); // true -> archi uscenti
 
-        //Tramite la classe Resource estendo il nodo generato 
-        //e poi verifico se ammissibile estraendo la nuova capacità
-        int newLoad = capacity->extend(load, last, generatedNode);
+        std::vector<int> candidates;
 
-        //Verifico che non sia già presente nel tour iniziale e poi verifico che esista l'arco fra i due
-        if (!solution.inPath[generatedNode] && problem->areNeighbors(last, generatedNode, true)) {
-            if (capacity->isFeasible(newLoad, generatedNode)) { //verifico che la capacità non sfori
-                load = newLoad;
-                last = generatedNode;
-                solutionStart.push_back(generatedNode);
+        for (int neighbor : neighbors)
+        {
+            if (neighbor == destNode || solution.inPath[neighbor]) continue;
+            if (!problem->areNeighbors(neighbor, destNode, true)) continue;
 
-                solution.inPath[generatedNode] = 1;
-            } else {
-                finish = true; //Termino solo se sfora di capacità
-            }
+            // provo neighbor + chiusura verso dest
+            solutionStart.push_back(neighbor);
+            solutionStart.push_back(destNode);
+            bool ok = capacity->isFeasible(computeLoad(solutionStart)[0]);
+            solutionStart.pop_back();
+            solutionStart.pop_back();
+
+            if (ok) candidates.push_back(neighbor);
         }
 
-    } while (!finish && (int)solutionStart.size() < numNodes - 1 && ++tries < maxTries);
+        if (candidates.empty()) 
+        {
+            //Metto la destinazione
+            solutionStart.push_back(destNode);
+            solution.inPath[destNode] = 1;
+            finish = true; //Per uscire
 
+        } else {
+            std::vector<long long> costs;
 
-    //Tolgo nodi dalla coda finché l'ultimo è collegato alla destinazione
-    //e il percorso completo rispetta la capacità
-    while (solutionStart.size() > 1) {
-        int tail = solutionStart.back();
-        solutionStart.push_back(destNode);
-        bool ok = problem->areNeighbors(tail, destNode, true)
-               && capacity->isFeasible(computeLoad(solutionStart)[0]);
-        solutionStart.pop_back();
+            //per ogni candidato vedo il suo arco che lo collega a last e il suo premio e determino il peso
+            for (int node : candidates)
+            {
+                costs.push_back(obj->getArcCost(last, node) + obj->getNodeCost(node));
+            }
+            
+            long long cmax = *std::max_element(costs.begin(), costs.end());
 
-        if (ok) break;
+            std::vector<double> weights;
+            for (long long c : costs)
+                weights.push_back((double)(cmax - c) + 1.0);
 
-        solution.inPath[tail] = 0;
-        solutionStart.pop_back();
-    }
+            //Funzione pratica trovata online
+            std::discrete_distribution<int> pick(weights.begin(), weights.end());
+            int nodeGenerated = candidates[pick(rng)];
 
-    solutionStart.push_back(destNode);
+            //Aggiungo alla soluzione iniziale
+            solutionStart.push_back(nodeGenerated);
+            solution.inPath[nodeGenerated] = 1;
 
-    //Se anche togliendo nodi non c'è un collegamento valido, la soluzione non è ammissibile
-    if (!arcsExist(solutionStart))
-        return Solution{};      // nodes vuoto = soluzione non valida
+            last = nodeGenerated;
+
+        }
+
+    } while (!finish);
     
     //Creiamo una solution e la restituiamo
     solution.nodes = solutionStart;
-    solution.inPath[destNode] = 1;
     solution.cost = this->computeCost(solutionStart);
     solution.load = this->computeLoad(solutionStart);
 

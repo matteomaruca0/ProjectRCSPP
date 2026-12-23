@@ -1,0 +1,8 @@
+lm_name,data_structure,candidate_type,join_algo,njoin,executionID,compare_unreachables,use_visited,iterations,ins_attempts_fw,ins_attempts_bw,nlabels_inserted,nfw_inserted,nbw_inserted,ndominated,ndominated_fw,ndominated_bw,nclosed,nclosed_fw,nclosed_bw,split,record_marked
+PWDefault_LM,pqueue,node,ordered (arc),281,1,1,1,1,123664,172497,17310,7348,9962,13754,5751,8003,3556,1597,1959,0.500000,0
+PWDefault_LM,pqueue,node,ordered (arc),203,1,1,1,2,181934,133923,18516,10402,8114,14277,8120,6157,4239,2282,1957,0.550000,0
+PWDefault_LM,pqueue,node,ordered (arc),13227,1,1,1,3,160407,253364,24438,9669,14769,19347,7466,11881,5091,2203,2888,0.500000,0
+PWDefault_LM,pqueue,node,ordered (arc),180257,1,1,1,4,405343,249907,36513,22153,14360,25250,15599,9651,11263,6554,4709,0.550000,0
+PWDefault_LM,pqueue,node,ordered (arc),540569,1,1,1,5,317115,569449,48038,17768,30270,34033,12212,21821,14005,5556,8449,0.500000,0
+PWDefault_LM,pqueue,node,ordered (arc),402245,1,1,1,6,485402,296660,42173,25672,16501,28936,18052,10884,13237,7620,5617,0.550000,0
+PWDefault_LM,pqueue,node,ordered (arc),1488179,1,1,1,7,518471,1040292,78348,27131,51217,46819,15723,31096,31529,11408,20121,0.500000,0
